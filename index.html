@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>PeekFi – See the password behind a WiFi QR code</title>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8f0f4;--surface:#fff;--ink:#0f2a3d;--muted:#5a7285;--line:#c9d7e0;--accent:#ff5a36;--accent-ink:#fff;--ok:#12805c;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1b26;--surface:#12293a;--ink:#e6f1f7;--muted:#8fa8b9;--line:#24415a;--ok:#4cd6a4;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0b1b26;--surface:#12293a;--ink:#e6f1f7;--muted:#8fa8b9;--line:#24415a;--ok:#4cd6a4;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Space Grotesk',system-ui,sans-serif;line-height:1.5}
+main{max-width:640px;margin:0 auto;padding:24px 18px 48px}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:28px}
+.logo{font-weight:700;font-size:22px;letter-spacing:-.02em}.logo b{color:var(--accent)}
+.theme{background:none;border:1px solid var(--line);color:var(--ink);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer}
+h1{font-size:clamp(30px,8vw,44px);line-height:1.05;letter-spacing:-.03em;margin:0 0 10px}
+.sub{color:var(--muted);margin:0 0 24px;max-width:46ch}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tab{flex:1;padding:10px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;font:inherit;font-weight:500;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.finder{position:relative;aspect-ratio:1/1;max-height:360px;width:100%;background:var(--surface);border-radius:14px;display:grid;place-items:center;text-align:center;padding:28px;overflow:hidden}
+.finder i{position:absolute;width:34px;height:34px;border:4px solid var(--accent)}
+.finder i:nth-child(1){top:14px;left:14px;border-right:0;border-bottom:0;border-top-left-radius:10px}
+.finder i:nth-child(2){top:14px;right:14px;border-left:0;border-bottom:0;border-top-right-radius:10px}
+.finder i:nth-child(3){bottom:14px;left:14px;border-right:0;border-top:0;border-bottom-left-radius:10px}
+.finder i:nth-child(4){bottom:14px;right:14px;border-left:0;border-top:0;border-bottom-right-radius:10px}
+.finder.drag{outline:3px dashed var(--accent)}
+.finder video,.finder img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.finder .msg{position:relative;z-index:1}
+.btn{background:var(--accent);color:var(--accent-ink);border:0;border-radius:10px;padding:12px 20px;font:inherit;font-weight:700;cursor:pointer;margin-top:10px}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line);padding:8px 14px;margin:0;font-weight:500}
+.hint{color:var(--muted);font-size:13px;margin:6px 0 0}
+button:focus-visible,.tab:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.result{margin-top:22px;background:var(--surface);border-radius:14px;padding:6px 18px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.lbl{color:var(--muted);font-size:13px}
+.val{font-size:20px;font-weight:700;word-break:break-all}
+.pw{font-variant-ligatures:none;letter-spacing:.02em}
+.acts{display:flex;gap:6px;flex-shrink:0}
+.err{margin-top:18px;padding:14px 16px;border-radius:12px;border:1px solid var(--accent);color:var(--ink)}
+.note{margin-top:30px;color:var(--muted);font-size:13px}
+.manual{margin-top:16px;color:var(--muted);font-size:14px}.manual summary{cursor:pointer}.manual textarea{display:block;width:100%;margin:10px 0;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;font-size:14px}
+.toast{color:var(--ok);font-size:13px;min-height:20px;margin-top:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><div class="logo">Peek<b>Fi</b></div><button class="theme" id="theme" type="button">Theme</button></header>
+<h1>See the password behind a WiFi QR code.</h1>
+<p class="sub">Drop a screenshot, paste an image, or point your camera. Everything is decoded on your device.</p>
+
+<div class="tabs" role="tablist">
+<button class="tab" role="tab" id="t-img" aria-selected="true">From image</button>
+<button class="tab" role="tab" id="t-cam" aria-selected="false">Use camera</button>
+</div>
+
+<div class="finder" id="finder">
+<i></i><i></i><i></i><i></i>
+<img id="preview" alt="Selected QR code" hidden>
+<video id="video" playsinline muted hidden></video>
+<div class="msg" id="msg">
+<div>Drop a QR image here</div>
+<button class="btn" id="choose" type="button">Choose image</button>
+<p class="hint">or paste with Ctrl+V</p>
+</div>
+</div>
+<input type="file" id="file" accept="image/*" hidden>
+<canvas id="canvas" hidden></canvas>
+
+<div class="err" id="err" hidden></div>
+
+<details class="manual">
+<summary>Already have the QR text?</summary>
+<textarea id="manualText" rows="2" placeholder="WIFI:T:WPA;S:MyWiFi;P:password;;"></textarea>
+<button class="btn alt" id="manualGo" type="button">Read text</button>
+</details>
+
+<section class="result" id="result" hidden aria-live="polite">
+<div class="row"><div><div class="lbl">Network name</div><div class="val" id="ssid"></div></div><div class="acts"><button class="btn alt" data-copy="ssid" type="button">Copy</button></div></div>
+<div class="row"><div><div class="lbl">Password</div><div class="val pw" id="pw"></div></div><div class="acts"><button class="btn alt" id="eye" type="button">Show</button><button class="btn alt" data-copy="pw" type="button">Copy</button></div></div>
+<div class="row"><div><div class="lbl">Security</div><div class="val" id="sec"></div></div></div>
+<div class="row" id="hidRow"><div><div class="lbl">Hidden network</div><div class="val">Yes</div></div></div>
+</section>
+<div class="toast" id="toast" role="status"></div>
+
+<p class="note">Only use this on networks you own or have permission to access. PeekFi never uploads your image; decoding happens in this page.</p>
+</main>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsQR/1.4.0/jsQR.min.js"></script>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id)};
+var state={pw:'',ssid:'',show:false,stream:null,raf:0};
+var canvas=$('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+
+function parseWifi(s){
+  if(!/^WIFI:/i.test(s))return null;
+  var body=s.slice(5),out={},cur='',key=null,esc=false;
+  for(var i=0;i<body.length;i++){
+    var c=body[i];
+    if(esc){cur+=c;esc=false;continue}
+    if(c==='\\'){esc=true;continue}
+    if(key===null&&c===':'){key=cur;cur='';continue}
+    if(c===';'){if(key!==null)out[key.toUpperCase()]=cur;key=null;cur='';continue}
+    cur+=c;
+  }
+  return {ssid:out.S||'',pw:out.P||'',sec:(out.T||'nopass'),hidden:/^true$/i.test(out.H||'')};
+}
+function secLabel(t){t=t.toUpperCase();if(t==='NOPASS'||t==='')return 'Open (no password)';if(t==='WPA'||t==='WPA2'||t==='WPA3')return t==='WPA'?'WPA / WPA2':t;if(t==='SAE')return 'WPA3';return t}
+
+function showError(m){$('err').textContent=m;$('err').hidden=false;$('result').hidden=true}
+function showResult(w){
+  $('err').hidden=true;state.ssid=w.ssid;state.pw=w.pw;state.show=false;
+  $('ssid').textContent=w.ssid||'(none)';
+  $('sec').textContent=secLabel(w.sec);
+  $('hidRow').hidden=!w.hidden;
+  var open=!w.pw;
+  $('eye').hidden=open;
+  renderPw(open);
+  $('result').hidden=false;
+}
+function renderPw(open){
+  $('pw').textContent=open?'No password':(state.show?state.pw:'\u2022'.repeat(Math.min(Math.max(state.pw.length,8),24)));
+  $('eye').textContent=state.show?'Hide':'Show';
+}
+function handleText(t){
+  var w=parseWifi(t);
+  if(w){showResult(w);return true}
+  showError('This QR code is not a WiFi code. It contains: '+(t.length>120?t.slice(0,120)+'…':t));
+  return true;
+}
+function decodeCanvas(){
+  if(typeof jsQR!=='function')return null;
+  var d=ctx.getImageData(0,0,canvas.width,canvas.height);
+  return jsQR(d.data,d.width,d.height,{inversionAttempts:'attemptBoth'});
+}
+async function nativeDetect(src){
+  if(!('BarcodeDetector' in window))return null;
+  try{var bd=new BarcodeDetector({formats:['qr_code']});var r=await bd.detect(src);return r.length?r[0].rawValue:null}catch(e){return null}
+}
+function tryScales(img){
+  var nw=img.naturalWidth,nh=img.naturalHeight,base=Math.min(1,1600/Math.max(nw,nh));
+  var mults=[1,0.6,0.35,0.2];
+  for(var i=0;i<mults.length;i++){
+    var w=Math.max(40,Math.round(nw*base*mults[i])),h=Math.max(40,Math.round(nh*base*mults[i]));
+    var pad=Math.round(0.08*Math.max(w,h));
+    canvas.width=w+pad*2;canvas.height=h+pad*2;
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.drawImage(img,pad,pad,w,h);
+    var r=decodeCanvas();
+    if(r&&r.data)return r.data;
+  }
+  return null;
+}
+async function decodeImage(img){
+  var text=await nativeDetect(img);
+  if(!text)text=tryScales(img);
+  if(text)return handleText(text);
+  if(typeof jsQR!=='function'&&!('BarcodeDetector' in window)){showError('The scanner engine did not load. Check your internet connection and reload the page.');return}
+  showError('No QR code found. Crop closer to the code, or try a sharper, higher-contrast image.');
+}
+function loadFile(f){
+  if(!f||!/^image\//.test(f.type)){showError('Please choose an image file.');return}
+  var url=URL.createObjectURL(f),img=new Image();
+  img.onload=function(){$('preview').src=url;$('preview').hidden=false;$('msg').hidden=true;decodeImage(img)};
+  img.onerror=function(){showError('That image could not be opened.')};
+  img.src=url;
+}
+
+$('choose').onclick=function(){$('file').click()};
+$('file').onchange=function(e){stopCam();var f=e.target.files[0];loadFile(f);e.target.value=''};
+var fd=$('finder');
+['dragenter','dragover'].forEach(function(n){fd.addEventListener(n,function(e){e.preventDefault();fd.classList.add('drag')})});
+['dragleave','drop'].forEach(function(n){fd.addEventListener(n,function(e){e.preventDefault();fd.classList.remove('drag')})});
+fd.addEventListener('drop',function(e){stopCam();loadFile(e.dataTransfer.files[0])});
+document.addEventListener('paste',function(e){
+  var items=e.clipboardData&&e.clipboardData.items||[];
+  for(var i=0;i<items.length;i++){if(items[i].type.indexOf('image')===0){stopCam();loadFile(items[i].getAsFile());return}}
+});
+
+function stopCam(){
+  cancelAnimationFrame(state.raf);
+  if(state.stream){state.stream.getTracks().forEach(function(t){t.stop()});state.stream=null}
+  $('video').hidden=true;
+}
+function tab(cam){
+  $('t-img').setAttribute('aria-selected',!cam);$('t-cam').setAttribute('aria-selected',cam);
+  $('err').hidden=true;
+  if(!cam){stopCam();$('msg').hidden=false;$('preview').hidden=true;return}
+  $('preview').hidden=true;$('msg').hidden=true;
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showError('Camera is not available in this browser. Use an image instead.');return}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(s){
+    state.stream=s;var v=$('video');v.srcObject=s;v.hidden=false;v.play();
+    (function loop(){
+      if(v.readyState>=2){
+        canvas.width=v.videoWidth;canvas.height=v.videoHeight;ctx.drawImage(v,0,0);
+        var r=decodeCanvas();
+        if(r){stopCam();handleText(r.data);return}
+      }
+      state.raf=requestAnimationFrame(loop);
+    })();
+  }).catch(function(){showError('Camera is blocked. Allow camera access in your browser, or open this page in its own browser tab. You can also use an image.');$('msg').hidden=false});
+}
+$('t-img').onclick=function(){tab(false)};
+$('t-cam').onclick=function(){tab(true)};
+
+$('manualGo').onclick=function(){var t=$('manualText').value.trim();if(!t){showError('Paste the QR text first.');return}handleText(t)};
+$('eye').onclick=function(){state.show=!state.show;renderPw(false)};
+function toast(m){$('toast').textContent=m;setTimeout(function(){$('toast').textContent=''},1800)}
+document.querySelectorAll('[data-copy]').forEach(function(b){
+  b.onclick=function(){
+    var v=b.getAttribute('data-copy')==='pw'?state.pw:state.ssid;
+    if(!v)return;
+    var done=function(){toast('Copied')};
+    var legacy=function(){
+      try{var ta=document.createElement('textarea');ta.value=v;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;top:0;left:0;opacity:0';document.body.appendChild(ta);ta.select();ta.setSelectionRange(0,v.length);var ok=document.execCommand('copy');document.body.removeChild(ta);ok?done():toast('Copy failed. Show the password and select it.')}catch(e){toast('Copy failed. Show the password and select it.')}
+    };
+    if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(done,legacy)}else legacy();
+  };
+});
+$('theme').onclick=function(){
+  var r=document.documentElement,dark=r.getAttribute('data-theme')?r.getAttribute('data-theme')==='dark':window.matchMedia('(prefers-color-scheme:dark)').matches;
+  r.setAttribute('data-theme',dark?'light':'dark');
+};
+})();
+</script>
+</body>
+</html>
